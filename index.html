@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="uk"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Прозорий транспортир</title>
+<meta name="theme-color" content="#14151a">
+<link rel="manifest" id="mf-link">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Транспортир">
+<link rel="apple-touch-icon" id="ati-link">
+<link rel="icon" type="image/png" id="fav-link">
+<script>
+/* Усе вбудовано в цей файл: значок малюється кодом (транспортир), маніфест створюється на льоту */
+(function(){
+  function drawIcon(S,maskable){
+    var c=document.createElement("canvas"); c.width=c.height=S; var x=c.getContext("2d");
+    var g=x.createRadialGradient(S/2,S/2,0,S/2,S/2,S*.75); g.addColorStop(0,"#262a36"); g.addColorStop(1,"#0d0e12");
+    x.fillStyle=g; x.fillRect(0,0,S,S);
+    var k=maskable?.60:.86, R=S*k/2, cx=S/2, cy=S/2+R*.48;
+    x.beginPath(); x.moveTo(cx,cy); x.arc(cx,cy,R,Math.PI,2*Math.PI); x.closePath();
+    x.fillStyle="rgba(255,226,80,.28)"; x.fill();
+    x.lineCap="round"; x.strokeStyle="#ffe250"; x.lineWidth=Math.max(1.5,S/70);
+    x.beginPath(); x.arc(cx,cy,R,Math.PI,2*Math.PI); x.moveTo(cx-R*1.08,cy); x.lineTo(cx+R*1.08,cy); x.stroke();
+    for(var a=0;a<=180;a+=10){
+      var t=(a%30===0)?.16:.09, an=Math.PI+a*Math.PI/180;
+      x.lineWidth=Math.max(1,S/(a%30===0?110:160));
+      x.beginPath(); x.moveTo(cx+Math.cos(an)*R,cy+Math.sin(an)*R); x.lineTo(cx+Math.cos(an)*R*(1-t),cy+Math.sin(an)*R*(1-t)); x.stroke();
+    }
+    x.strokeStyle="#ff4d6d"; x.lineWidth=Math.max(2,S/55);
+    var ra=Math.PI+55*Math.PI/180;
+    x.beginPath(); x.moveTo(cx,cy); x.lineTo(cx+Math.cos(ra)*R*1.12,cy+Math.sin(ra)*R*1.12); x.stroke();
+    return c.toDataURL("image/png");
+  }
+  window.__drawIcon=drawIcon;
+  try{
+    var i192=drawIcon(192,false), i512=drawIcon(512,false), m512=drawIcon(512,true);
+    window.__APP_ICON=i192;
+    if(location.protocol==="https:"&&/github\.io$/.test(location.hostname)){
+      document.getElementById("fav-link").href="icon-192.png";
+      document.getElementById("ati-link").href="apple-touch-icon.png";
+      document.getElementById("mf-link").href="manifest.webmanifest";
+      return;
+    }
+    document.getElementById("fav-link").href=i192;
+    document.getElementById("ati-link").href=drawIcon(180,false);
+    var base=location.href.split("#")[0].split("?")[0];
+    var mf={name:"Прозорий транспортир",short_name:"Транспортир",lang:"uk",
+      start_url:base,scope:base.replace(/[^\/]*$/,""),id:base,display:"standalone",orientation:"any",
+      background_color:"#14151a",theme_color:"#14151a",
+      icons:[{src:i192,sizes:"192x192",type:"image/png",purpose:"any"},{src:i512,sizes:"512x512",type:"image/png",purpose:"any"},{src:m512,sizes:"512x512",type:"image/png",purpose:"maskable"}]};
+    document.getElementById("mf-link").href=URL.createObjectURL(new Blob([JSON.stringify(mf)],{type:"application/manifest+json"}));
+  }catch(e){ console.warn("manifest",e); }
+})();
+</script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,Arial,sans-serif;background:#fff}
+  #bg{position:fixed;inset:0;z-index:0;background:
+      conic-gradient(#d9d9d9 25%,#fff 0 50%,#d9d9d9 0 75%,#fff 0) 0 0/28px 28px}
+  #bg.white{background:#fff}
+  #bg.black{background:#000}
+  #vid,#img{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;z-index:1;display:none;background:#000}
+  canvas{position:fixed;inset:0;z-index:2;touch-action:none}
+
+  /* Панель: вертикальний режим — знизу */
+  #panel{position:fixed;left:0;right:0;bottom:0;z-index:3;background:rgba(20,20,24,.9);color:#fff;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));backdrop-filter:blur(6px);border-radius:14px 14px 0 0;
+    max-height:60vh;overflow-y:auto}
+  /* Горизонтальний режим — праворуч колонкою */
+  body.land #panel{left:auto;top:0;bottom:0;right:0;width:290px;max-height:none;border-radius:14px 0 0 14px;
+    padding:8px 10px 8px 10px;padding-right:calc(10px + env(safe-area-inset-right))}
+  #panel.min .body{display:none}
+  body.land #panel.min{bottom:auto;height:auto;border-radius:0 0 0 14px}
+
+  .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}
+  button,label.btn{background:#3a3f4b;color:#fff;border:0;border-radius:10px;padding:9px 12px;font-size:14px;cursor:pointer}
+  button.on{background:#e6a800;color:#000}
+  button.big{background:#2f7bff;font-weight:600}
+  .sl{display:flex;align-items:center;gap:8px;width:100%;font-size:13px}
+  .sl span{width:72px;flex:none}
+  .sl input[type=range]{flex:1;min-width:0}
+  .sl b{width:54px;text-align:right;flex:none;font-weight:500}
+  #read,#gread{position:fixed;top:10px;z-index:3;background:rgba(0,0,0,.75);color:#ffd84d;
+    padding:6px 14px;border-radius:12px;font-size:19px;font-weight:700;display:none}
+  #read{left:50%;transform:translateX(-50%)}
+  #gread{left:10px;color:#7dffb0;font-size:15px}
+  body.land #read{left:calc(50% - 145px)}
+  #hint{font-size:12px;opacity:.7;margin-top:4px;line-height:1.35}
+  input[type=file]{display:none}
+  .sep{width:100%;height:1px;background:rgba(255,255,255,.15);margin:4px 0}
+  #banner{position:fixed;left:8px;right:8px;top:8px;z-index:6;background:#b3261e;color:#fff;padding:10px 12px;
+    border-radius:12px;font-size:14px;line-height:1.35;display:none}
+  #start{position:fixed;inset:0;z-index:10;background:rgba(10,12,18,.94);color:#fff;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+  #start h2{margin:0;font-size:22px}
+  #start p{margin:0;max-width:420px;font-size:15px;line-height:1.45;opacity:.85}
+  #start button{font-size:17px;padding:14px 22px}
+  #start .warn{color:#ffb4ab;font-weight:600}
+  button.go{background:#2f7bff;font-weight:600}
+  #toast{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:rgba(10,30,60,.92);border:1px solid #6cf;color:#dff;
+    padding:9px 16px;border-radius:12px;font-size:14px;z-index:99;opacity:0;transition:opacity .25s;pointer-events:none;text-align:center;max-width:86vw}
+  #toast.show{opacity:1}
+  /* ---- встановлення / GitHub / оновлення ---- */
+  #install-screen{display:none;position:fixed;inset:0;z-index:80;background:radial-gradient(circle at 50% 35%,#262a36 0%,#0d0e12 70%);color:#fff;
+    flex-direction:column;align-items:center;gap:14px;padding:calc(30px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));text-align:center;overflow-y:auto}
+  #install-screen.show{display:flex}
+  #inst-icon{width:112px;height:112px;border-radius:26px;box-shadow:0 0 30px rgba(255,226,80,.25),0 0 2px rgba(255,226,80,.6);margin-top:auto}
+  #install-screen h1{font-size:20px;margin:0;font-weight:700}
+  #install-screen p{font-size:14px;color:#c9cdd8;line-height:1.45;max-width:330px;margin:0}
+  #install-screen .big{font-size:16px;padding:13px 26px;border-radius:24px;min-width:250px}
+  #inst-guide{display:none;font-size:14px;color:#eef;background:rgba(60,64,80,.7);border:1px solid rgba(255,226,80,.3);border-radius:12px;padding:12px 14px;max-width:340px;line-height:1.5;text-align:left}
+  #inst-guide.show{display:block}
+  #inst-guide ol{padding-left:20px;margin:6px 0 0}
+  #gh-panel{display:none;flex-direction:column;gap:8px;width:100%;max-width:360px;background:rgba(30,32,42,.9);border:1px solid rgba(255,226,80,.3);border-radius:14px;padding:12px;text-align:left;font-size:13px;color:#dde}
+  #gh-panel.show{display:flex}
+  #gh-panel input[type=text],#gh-panel input[type=password]{width:100%;background:#12131a;border:1px solid #4a4f66;border-radius:8px;color:#fff;padding:8px;font-size:14px;-webkit-user-select:text;user-select:text}
+  #gh-panel .row2,#upd-box .row2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #gh-log{max-height:110px;overflow:auto;font-size:12px;color:#bbc;font-family:monospace}
+  #gh-log .ok{color:#7f9}#gh-log .err{color:#f88}
+  #gh-done{display:none;flex-direction:column;gap:6px}
+  #gh-url{color:#7df;word-break:break-all}
+  #inst-skip-wrap{font-size:12px;color:#99a;display:flex;align-items:center;gap:6px;margin-bottom:auto}
+  #upd-box{display:none;position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;width:min(92vw,380px);
+    background:#1c2236;border:1px solid #ffe250;border-radius:14px;padding:14px;color:#eef;font-size:14px;line-height:1.45;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+  #upd-box.show{display:block}
+  #upd-box .row2{justify-content:flex-end;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<video id="vid" playsinline="" muted="" autoplay=""></video>
+<img id="img" alt="">
+<canvas id="cv"></canvas>
+<div id="read"></div>
+<div id="gread"></div>
+<div id="banner"></div>
+
+<div id="start">
+  <h2>📐 Прозорий транспортир</h2>
+  <p>Щоб транспортир працював поверх реальності, потрібен доступ до <b>камери</b> та <b>гіроскопа</b>. Натисніть кнопку нижче і дозвольте обидва запити (краще «Лише цього разу»).</p>
+  <p class="warn" id="startWarn" style="display:none"></p>
+  <button id="bAllow" class="big">Дозволити камеру й гіроскоп</button>
+  <button id="bSkip">Пропустити</button>
+</div>
+
+<div id="panel">
+  <div class="row">
+    <button id="bMirror" class="big">⇆ Дзеркально</button>
+    <button id="bGyro">🧭 Гіроскоп: вимк.</button>
+    <button id="bInstall" title="Ярлик на головний екран / GitHub">📲</button>
+    <button id="bHide">▾</button>
+  </div>
+  <div class="body">
+    <div class="row">
+      <button id="bView">Вигляд: авто</button>
+      <button id="bFull">180°</button>
+      <button id="bMode">✋ Рух</button>
+    </div>
+    <div class="sep"></div>
+    <div class="row">
+      <button id="bBg">Фон: клітинка</button>
+      <button id="bCam">📷 Камера</button>
+      <label class="btn">🖼 Фото<input type="file" id="file" accept="image/*"></label>
+      <button id="bCenter">⌖ Центр</button>
+    </div>
+    <div class="sl"><span id="lRot">Поворот</span><input type="range" id="sRot" min="-180" max="180" step="0.1" value="0"><b id="vRot">0°</b></div>
+    <div class="row">
+      <button data-d="-1">−1°</button><button data-d="-0.1">−0.1°</button>
+      <button data-d="0.1">+0.1°</button><button data-d="1">+1°</button>
+      <button id="bRot0">Скинути</button>
+    </div>
+    <div class="sl"><span>Розмір</span><input type="range" id="sSize" min="60" max="900" step="1" value="260"><b id="vSize"></b></div>
+    <div class="sl"><span>Прозорість</span><input type="range" id="sOp" min="0" max="80" step="1" value="22"><b id="vOp"></b></div>
+    <div id="hint">Рух: один палець — пересунути, два — масштаб і поворот. Вимір: торкніться екрана — промінь покаже кут.
+      Гіроскоп: нульова лінія транспортира завжди тримається по реальному горизонту, а «Поворот» додає кут відносно горизонту.</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="upd-box"><div id="upd-text"></div>
+  <div class="row2"><button id="btn-upd-later">Пізніше</button><button class="go" id="btn-upd-go">🔄 Оновити</button></div>
+</div>
+<div id="install-screen">
+  <img id="inst-icon" alt="">
+  <h1 id="inst-title">Прозорий транспортир</h1>
+  <p>Встанови ярлик на головний екран — транспортир відкриватиметься одним дотиком, на весь екран і без рядка адреси. З сайту працюють камера й гіроскоп.</p>
+  <button class="go big" id="btn-inst-do">📲 Встановити на головний екран</button>
+  <div id="inst-guide"></div>
+  <div id="gh-panel">
+    <b>📲 Ярлик ставиться тільки з сайту програми</b>
+    <span>Маєш посилання на сайт (його надсилає власник програми)? Встав його сюди — ключ не потрібен:</span>
+    <input type="text" id="site-in" placeholder="https://….github.io/transportyr/" autocomplete="off" spellcheck="false" inputmode="url">
+    <button class="go big" id="btn-site-go">🌐 Відкрити сайт і встановити</button>
+    <button id="btn-gh-owner" style="font-size:12px;opacity:.85">🔑 Я власник — створити сайт на GitHub</button>
+    <div id="gh-owner" style="display:none;flex-direction:column;gap:8px">
+    <div id="gh-note" style="display:none;background:rgba(120,90,10,.35);border:1px solid #fc6;border-radius:10px;padding:8px;color:#fec;line-height:1.45"></div>
+    <b>🚀 Опублікувати на GitHub Pages</b>
+    <span>Програма сама створить сайт у твоєму GitHub. Потрібно один раз:</span>
+    <span>1. Мати акаунт GitHub і створити токен (галочка <b>public_repo</b> вже стоїть):</span>
+    <button id="btn-gh-token">🔑 Створити токен на GitHub</button>
+    <span>2. Скопіювати токен і вставити сюди:</span>
+    <input type="password" id="gh-token" placeholder="ghp_…" autocomplete="off" spellcheck="false">
+    <div class="row2"><span>Назва сайту:</span><input type="text" id="gh-repo" style="flex:1;min-width:120px" value="transportyr" spellcheck="false"></div>
+    <span style="font-size:11px;color:#aab">Не став ту саму назву, що в інших твоїх програм (zenway-spiral, shape-wave, reflection-points) — інакше транспортир замінить їх на сайті.</span>
+    <label class="row2"><input type="checkbox" id="gh-remember"> запам'ятати токен на цьому телефоні (для оновлень)</label>
+    <button class="go big" id="btn-gh-go">🚀 Завантажити на GitHub</button>
+    <div id="gh-log"></div>
+    <div id="gh-done">
+      <span>Сайт програми:</span>
+      <a id="gh-url" target="_blank" rel="noopener"></a>
+      <button class="go big" id="btn-gh-open">🌐 Відкрити сайт → там 📲 Встановити</button>
+      <span>Файл для інших телефонів — кнопка «📲» у ньому одразу відкриє твій сайт, без GitHub:</span>
+      <div class="row2"><button id="btn-gh-share">📤 Надіслати файл</button><button id="btn-gh-save">💾 Зберегти файл</button></div>
+    </div>
+    </div>
+  </div>
+  <button id="btn-gh-admin" style="display:none;font-size:12px;padding:5px 12px;opacity:.8">⚙️ Оновити сайт на GitHub</button>
+  <button class="big" id="btn-inst-open">▶ Відкрити програму</button>
+  <label id="inst-skip-wrap"><input type="checkbox" id="ch-inst-skip"> більше не показувати</label>
+</div>
+
+<script>
+/* Власний код програми — щоб завантажити його на GitHub прямо з телефона */
+const APP_SRC=(()=>{ try{
+  const c=document.documentElement.cloneNode(true);
+  ["mf-link","ati-link","fav-link"].forEach(id=>{ const e=c.querySelector("#"+id); if(e) e.removeAttribute("href"); });
+  const ic=c.querySelector("#inst-icon"); if(ic) ic.removeAttribute("src");
+  return "<!DOCTYPE html>\n"+c.outerHTML;
+}catch(e){ return ""; } })();
+/* Адреса сайту програми. Порожньо = файл ще не прив'язаний. Заповнюється автоматично після публікації на GitHub */
+const BOUND_SITE=/*BOUND*/"https://86alieksandrkozlov86-create.github.io/transportyr/";
+const APP_VER=1;   /* номер версії: якщо файл новіший за сайт — власнику пропонується оновити сайт */
+(()=>{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),panel=$('panel');
+let W=0,H=0,dpr=1,lastLand=null;
+const S={x:0,y:0,rot:0,manual:0,r:260,mirror:false,full:false,op:.22,mode:'move',ray:null};
+const IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+
+/* ---------- Вигляд: авто / вертикальний / горизонтальний ---------- */
+let view='auto'; /* auto | port | land */
+const viewNames={auto:'авто',port:'вертикальний',land:'горизонтальний'};
+function isLand(){return view==='land'||(view==='auto'&&innerWidth>innerHeight);}
+function applyView(){document.body.classList.toggle('land',isLand());}
+
+function freeRect(){
+  const pr=panel.getBoundingClientRect();
+  if(isLand()) return {x:0,y:0,w:Math.max(120,pr.left),h:H};
+  return {x:0,y:0,w:W,h:Math.max(120,pr.top)};
+}
+
+function resize(){
+  dpr=window.devicePixelRatio||1;
+  W=innerWidth;H=innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';
+  applyView();
+  $('sSize').max=Math.round(Math.max(W,H));
+  const land=isLand();
+  if(lastLand!==null&&land!==lastLand) center();
+  lastLand=land;
+  draw();
+}
+
+function center(){
+  applyView();
+  const f=freeRect();
+  if(S.full){
+    S.r=Math.max(60,Math.min(f.w*0.46,f.h*0.44,500));
+    S.x=f.x+f.w/2;S.y=f.y+f.h/2;
+  }else{
+    S.r=Math.max(60,Math.min(f.w*0.46,f.h*0.78,500));
+    S.x=f.x+f.w/2;S.y=f.y+f.h/2+S.r*0.45;
+  }
+  syncUI();draw();
+}
+
+/* ---------- Геометрія ---------- */
+function pt(a,rr){
+  const ar=a*Math.PI/180;
+  const lx=Math.cos(ar)*rr*(S.mirror?-1:1), ly=-Math.sin(ar)*rr;
+  const c=Math.cos(S.rot),s=Math.sin(S.rot);
+  return [S.x+lx*c-ly*s, S.y+lx*s+ly*c];
+}
+function line(a1,r1,a2,r2){const p=pt(a1,r1),q=pt(a2,r2);ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);}
+function strokeHalo(lw,col){
+  ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=lw+2;ctx.stroke();
+  ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.stroke();
+}
+function label(txt,a,rr,size,col){
+  const p=pt(a,rr);
+  ctx.font='600 '+size+'px system-ui,Arial';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.strokeText(txt,p[0],p[1]);
+  ctx.fillStyle=col;ctx.fillText(txt,p[0],p[1]);
+}
+
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  const r=S.r, span=S.full?360:180;
+
+  ctx.beginPath();
+  if(!S.full){const p=pt(0,r);ctx.moveTo(S.x,S.y);ctx.lineTo(p[0],p[1]);}
+  else{const p=pt(0,r);ctx.moveTo(p[0],p[1]);}
+  for(let a=0;a<=span;a+=1){const p=pt(a,r);ctx.lineTo(p[0],p[1]);}
+  ctx.closePath();
+  ctx.fillStyle='rgba(255,226,80,'+S.op+')';ctx.fill();
+
+  ctx.beginPath();
+  if(!S.full){ line(0,r,0,0); }
+  for(let a=0;a<=span;a+=1){const p=pt(a,r);a===0&&S.full?ctx.moveTo(p[0],p[1]):ctx.lineTo(p[0],p[1]);}
+  if(!S.full){ line(span,r,span,0); } else ctx.closePath();
+  strokeHalo(1.6,'#111');
+
+  /* базова лінія */
+  ctx.beginPath();
+  line(0,r*1.06,180,r*1.06);
+  line(90,0,90,r*0.14);
+  if(S.full){line(90,r*1.06,270,r*1.06);}
+  strokeHalo(1.2,'#111');
+
+  const major=Math.max(11,Math.min(18,r*0.05));
+  for(let a=0;a<=span;a++){
+    const t=a%10===0?0.10:(a%5===0?0.065:0.035);
+    ctx.beginPath();line(a,r,a,r*(1-t));strokeHalo(a%10===0?1.4:0.9,'#111');
+  }
+  const step=(S.full&&r<200)?20:10;
+  for(let a=0;a<=span;a+=step){
+    if(!(S.full&&a===span)) label(String(a),a,r*0.80,major,'#b00020');
+    const iv=S.full?((span-a)%360):(span-a);
+    label(String(iv),a,r*0.66,major*0.9,'#0b4fb3');
+  }
+
+  ctx.beginPath();
+  const c1=pt(0,0);
+  ctx.moveTo(c1[0]-12,c1[1]);ctx.lineTo(c1[0]+12,c1[1]);
+  ctx.moveTo(c1[0],c1[1]-12);ctx.lineTo(c1[0],c1[1]+12);
+  strokeHalo(1.4,'#d00');
+
+  if(S.ray!==null){
+    ctx.beginPath();line(S.ray,0,S.ray,r*1.35);strokeHalo(2.2,'#e6007a');
+    const p=pt(S.ray,r*1.35);
+    ctx.beginPath();ctx.arc(p[0],p[1],6,0,7);ctx.fillStyle='#e6007a';ctx.fill();
+  }
+}
+
+function showRead(){
+  const el=$('read');
+  if(S.ray===null){el.style.display='none';return;}
+  const a=S.ray;let txt;
+  if(S.full){txt=((a%360+360)%360).toFixed(1)+'°';}
+  else if(a>=0){txt=a.toFixed(1)+'°';}
+  else txt=Math.abs(a).toFixed(1)+'° (під лінією)';
+  el.textContent='Кут: '+txt;el.style.display='block';
+}
+function rayFrom(px,py){
+  const dx=px-S.x,dy=py-S.y;
+  if(Math.hypot(dx,dy)<6)return;
+  const c=Math.cos(S.rot),s=Math.sin(S.rot);
+  let lx=dx*c+dy*s, ly=-dx*s+dy*c;
+  if(S.mirror)lx=-lx;
+  S.ray=Math.atan2(-ly,lx)*180/Math.PI;
+  showRead();
+}
+
+/* ---------- Гіроскоп ---------- */
+const G={on:false,ax:0,ay:0,has:false,phi:0};
+function applyRot(){S.rot=G.on?(G.phi+S.manual):S.manual;}
+function screenAngle(){
+  if(screen.orientation&&typeof screen.orientation.angle==='number')return screen.orientation.angle;
+  return ((window.orientation||0)+360)%360;
+}
+function onMotion(e){
+  if(!G.on)return;
+  const g=e.accelerationIncludingGravity;
+  if(!g||g.x==null||g.y==null)return;
+  let ax=g.x,ay=g.y;
+  if(IOS){ax=-ax;ay=-ay;}
+  const a=screenAngle()*Math.PI/180;
+  const sx=ax*Math.cos(a)-ay*Math.sin(a), sy=ax*Math.sin(a)+ay*Math.cos(a);
+  if(Math.hypot(sx,sy)<2.0)return; /* телефон лежить плоско — кут не визначений */
+  if(!G.has){G.ax=sx;G.ay=sy;G.has=true;}
+  else{G.ax+=(sx-G.ax)*0.25;G.ay+=(sy-G.ay)*0.25;}
+  G.phi=Math.atan2(G.ax,G.ay);
+  applyRot();
+  const tilt=-G.phi*180/Math.PI; /* + = верх телефону нахилено вправо */
+  const g2=$('gread');
+  g2.textContent='Нахил: '+Math.abs(tilt).toFixed(1)+'° '+(Math.abs(tilt)<0.05?'':(tilt>0?'вправо':'вліво'));
+  g2.style.display='block';
+  draw();
+}
+/* ---------- Дозволи (камера, датчики) ---------- */
+const SECURE=window.isSecureContext;
+function insecureMsg(){
+  return 'Сторінка відкрита не через https (зараз «'+location.protocol+'//»). Браузер забороняє камеру й датчики на таких сторінках. '+
+         'Опублікуйте файл на GitHub Pages і відкривайте його за адресою https://…github.io/… — тоді дозволи працюватимуть.';
+}
+let bannerTimer=null;
+function banner(t){
+  const b=$('banner');
+  clearTimeout(bannerTimer);
+  b.textContent=t?(t+'  ✕'):'';
+  b.style.display=t?'block':'none';
+  if(t)bannerTimer=setTimeout(()=>{b.style.display='none';},7000); /* сам зникає за 7 с */
+}
+$('banner').onclick=()=>banner('');  /* дотик закриває */
+let motionOK=false;
+async function askMotion(){
+  if(motionOK)return true;
+  if(typeof DeviceMotionEvent==='undefined'){banner('Цей браузер не підтримує датчики руху.');return false;}
+  if(!SECURE){banner(insecureMsg());return false;}
+  if(typeof DeviceMotionEvent.requestPermission==='function'){
+    try{
+      const r=await DeviceMotionEvent.requestPermission();
+      if(r!=='granted'){banner('Доступ до датчиків відхилено. Дозвольте «Датчики руху» в налаштуваннях сайту (значок ⓘ біля адреси) і спробуйте ще раз.');return false;}
+    }catch(err){banner('Не вдалося отримати доступ до датчиків. Натисніть кнопку 🧭 ще раз або перевірте налаштування сайту.');return false;}
+  }
+  motionOK=true;banner('');return true;
+}
+async function startCam(){
+  if(!SECURE||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){banner(insecureMsg());return false;}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    img.style.display='none';vid.srcObject=st;vid.style.display='block';$('bCam').classList.add('on');
+    banner('');return true;
+  }catch(err){
+    banner('Камера недоступна: доступ заборонено. Дозвольте камеру в налаштуваннях сайту (значок ⓘ біля адреси). Або завантажте фото креслення кнопкою «Фото».');
+    return false;
+  }
+}
+async function startGyro(){
+  if(!(await askMotion()))return false;
+  G.has=false;
+  window.addEventListener('devicemotion',onMotion);
+  return true;
+}
+function stopGyro(){
+  window.removeEventListener('devicemotion',onMotion);
+  $('gread').style.display='none';
+}
+$('bGyro').onclick=async()=>{
+  if(!G.on){
+    const ok=await startGyro();if(!ok)return;
+    G.on=true;
+    $('bGyro').textContent='🧭 Гіроскоп: УВІМК.';$('bGyro').classList.add('on');
+    $('lRot').textContent='До горизонту';
+    /* якщо датчик не дає даних — підкажемо через 1.5 с */
+    setTimeout(()=>{if(G.on&&!G.has)banner('Датчик не передає даних. Тримайте телефон вертикально (не плоско) і перевірте дозвіл «Датчики руху» для сайту.');},1800);
+  }else{
+    G.on=false;stopGyro();
+    $('bGyro').textContent='🧭 Гіроскоп: вимк.';$('bGyro').classList.remove('on');
+    $('lRot').textContent='Поворот';
+    applyRot();syncUI();draw();
+  }
+};
+
+/* ---------- Жести ---------- */
+const ptrs=new Map();
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY});
+  if(S.mode==='measure'&&ptrs.size===1){rayFrom(e.clientX,e.clientY);draw();}
+});
+function wrap(a){while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;}
+cv.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId);if(!p)return;
+  p.px=p.x;p.py=p.y;p.x=e.clientX;p.y=e.clientY;
+  if(ptrs.size===1){
+    if(S.mode==='move'){S.x+=p.x-p.px;S.y+=p.y-p.py;}
+    else rayFrom(p.x,p.y);
+  }else if(ptrs.size>=2){
+    const [a,b]=[...ptrs.values()];
+    const pm={x:(a.px+b.px)/2,y:(a.py+b.py)/2}, nm={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    const pd=Math.hypot(a.px-b.px,a.py-b.py)||1, nd=Math.hypot(a.x-b.x,a.y-b.y)||1;
+    const pa=Math.atan2(b.py-a.py,b.px-a.px), na=Math.atan2(b.y-a.y,b.x-a.x);
+    const k=nd/pd, da=na-pa, c=Math.cos(da), s=Math.sin(da);
+    const ox=S.x-pm.x, oy=S.y-pm.y;
+    S.x=nm.x+k*(ox*c-oy*s); S.y=nm.y+k*(ox*s+oy*c);
+    S.r=Math.max(40,Math.min(2000,S.r*k));
+    S.manual=wrap(S.manual+da);applyRot();
+    syncUI();
+  }
+  draw();
+});
+const up=e=>{ptrs.delete(e.pointerId);};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{
+  e.preventDefault();
+  if(e.shiftKey){S.manual=wrap(S.manual+(e.deltaY>0?1:-1)*Math.PI/180*0.5);applyRot();}
+  else S.r=Math.max(40,Math.min(2000,S.r*(e.deltaY>0?0.95:1.05)));
+  syncUI();draw();
+},{passive:false});
+
+/* ---------- Інтерфейс ---------- */
+function syncUI(){
+  const deg=(S.manual*180/Math.PI);
+  $('sRot').value=deg.toFixed(1);$('vRot').textContent=deg.toFixed(1)+'°';
+  $('sSize').value=Math.round(S.r);$('vSize').textContent=Math.round(S.r)+'px';
+  $('sOp').value=Math.round(S.op*100);$('vOp').textContent=Math.round(S.op*100)+'%';
+}
+$('sRot').oninput=e=>{S.manual=e.target.value*Math.PI/180;applyRot();syncUI();draw();};
+$('sSize').oninput=e=>{S.r=+e.target.value;syncUI();draw();};
+$('sOp').oninput=e=>{S.op=e.target.value/100;syncUI();draw();};
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
+  S.manual=wrap(S.manual+parseFloat(b.dataset.d)*Math.PI/180);applyRot();syncUI();draw();
+});
+$('bRot0').onclick=()=>{S.manual=0;applyRot();syncUI();draw();};
+$('bMirror').onclick=()=>{
+  S.mirror=!S.mirror;
+  $('bMirror').textContent=S.mirror?'⇆ Дзеркально (УВІМК.)':'⇆ Дзеркально';
+  $('bMirror').classList.toggle('on',S.mirror);
+  if(S.ray!==null){S.ray=null;showRead();}
+  draw();
+};
+$('bFull').onclick=()=>{
+  S.full=!S.full;$('bFull').classList.toggle('on',S.full);
+  $('bFull').textContent=S.full?'360°':'180°';
+  center();
+};
+$('bMode').onclick=()=>{
+  S.mode=S.mode==='move'?'measure':'move';
+  $('bMode').textContent=S.mode==='move'?'✋ Рух':'📐 Вимір';
+  $('bMode').classList.toggle('on',S.mode==='measure');
+  if(S.mode==='move'){S.ray=null;showRead();draw();}
+};
+$('bCenter').onclick=center;
+$('bHide').onclick=()=>{
+  panel.classList.toggle('min');
+  $('bHide').textContent=panel.classList.contains('min')?'▴':'▾';
+  setTimeout(center,30);
+};
+$('bView').onclick=()=>{
+  view=view==='auto'?'port':(view==='port'?'land':'auto');
+  $('bView').textContent='Вигляд: '+viewNames[view];
+  $('bView').classList.toggle('on',view!=='auto');
+  /* спроба зафіксувати орієнтацію екрана (працює лише в деяких браузерах, у повноекранному режимі) */
+  try{
+    if(view==='auto'){screen.orientation&&screen.orientation.unlock&&screen.orientation.unlock();}
+    else{
+      const lock=()=>screen.orientation.lock(view==='land'?'landscape':'portrait').catch(()=>{});
+      if(document.documentElement.requestFullscreen&&!document.fullscreenElement){
+        document.documentElement.requestFullscreen().then(lock).catch(()=>{});
+      }else if(screen.orientation&&screen.orientation.lock){lock();}
+    }
+  }catch(_){}
+  applyView();setTimeout(center,60);
+};
+
+/* ---------- Фон ---------- */
+const bg=$('bg'),vid=$('vid'),img=$('img');
+let bgMode=0;const bgNames=['клітинка','біле','чорне'];
+function stopCam(){const s=vid.srcObject;if(s){s.getTracks().forEach(t=>t.stop());vid.srcObject=null;}vid.style.display='none';$('bCam').classList.remove('on');}
+function setBg(){
+  bg.className=['','white','black'][bgMode];
+  $('bBg').textContent='Фон: '+bgNames[bgMode];
+  stopCam();img.style.display='none';
+}
+$('bBg').onclick=()=>{bgMode=(bgMode+1)%3;setBg();};
+$('bCam').onclick=async()=>{
+  if(vid.srcObject){stopCam();return;}
+  await startCam();
+};
+$('file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  stopCam();
+  img.src=URL.createObjectURL(f);img.style.display='block';
+};
+
+addEventListener('resize',resize);
+addEventListener('orientationchange',()=>setTimeout(()=>{resize();center();},250));
+
+/* стартовий екран: один дотик — запит камери і датчиків */
+if(!SECURE){const w=$('startWarn');w.textContent=insecureMsg();w.style.display='block';}
+$('bAllow').onclick=async()=>{
+  $('bAllow').disabled=true;
+  await askMotion();   /* спершу датчики — запит має бути прямо від дотику */
+  await startCam();
+  $('start').style.display='none';
+};
+$('bSkip').onclick=()=>{$('start').style.display='none';};
+
+/* ============ toast ============ */
+function toast(t){ const el=$("toast"); el.textContent=t; el.classList.add("show"); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),2600); }
+
+/* ============ ярлик на головний екран (PWA) ============ */
+const INST_KEY="transportyr_install_skip";
+let deferredPrompt=null;
+const isStandalone=()=>(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+if(window.__APP_ICON) $("inst-icon").src=window.__APP_ICON; else $("inst-icon").style.display="none";
+window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferredPrompt=e; });
+window.addEventListener("appinstalled",()=>{
+  deferredPrompt=null; try{ localStorage.setItem(INST_KEY,"1"); }catch(e){}
+  $("install-screen").classList.remove("show"); toast("Ярлик додано на головний екран ✓");
+});
+function showGuide(html){ const g=$("inst-guide"); g.innerHTML=html; g.classList.add("show"); }
+async function doInstall(){
+  if(isStandalone()){ showGuide("✓ Програма вже відкрита з ярлика."); return; }
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    try{ const r=await deferredPrompt.userChoice; if(r&&r.outcome==="accepted"){ toast("Встановлюю ярлик…"); if(/Xiaomi|Redmi|POCO|MIUI|HyperOS/i.test(navigator.userAgent)) showGuide("Якщо значок не з'явився на екрані:<br><b>Налаштування → Додатки → Chrome → Інші дозволи → «Ярлики на робочому столі» → Дозволити</b>"); } }catch(e){}
+    deferredPrompt=null; return;
+  }
+  if(!/^https?:$/.test(location.protocol)){
+    const target=siteTarget(), st0=ghLoad();
+    if(target&&st0.owner&&!(st0.ver>=APP_VER)){ showGhPanel(true); return; }
+    if(target){ showGuide("➜ Відкриваю сайт програми…<br>Там натисни <b>📲 Встановити</b> ще раз."); setTimeout(()=>{ location.href=target; },700); return; }
+    showGhPanel(); return;
+  }
+  if(isIOS()){
+    showGuide("<b>iPhone / iPad (Safari):</b><ol><li>Натисни <b>Поділитися</b> ⬆︎ внизу екрана</li><li>Прокрути й вибери <b>«На початковий екран»</b></li><li>Натисни <b>«Додати»</b></li></ol>Якщо відкрито не в Safari — спершу відкрий це посилання в Safari.");
+    return;
+  }
+  const ua=navigator.userAgent, inApp=/Telegram|FBAN|FBAV|Instagram|Viber|WhatsApp|; wv\)|MiuiBrowser|XiaoMi\/MiuiBrowser/i.test(ua);
+  if(inApp){ showGuide("⚠️ Сайт відкрито <b>всередині іншого застосунку</b> (Telegram, Viber, Mi Browser тощо) — звідси ярлик не ставиться.<ol><li>Натисни <b>⋮</b> → <b>«Відкрити в браузері / в Chrome»</b></li><li>У Chrome натисни 📲 ще раз</li></ol>"); return; }
+  showGuide("<b>Android (Chrome):</b><ol><li>Натисни <b>⋮</b> угорі праворуч</li><li>Вибери <b>«Додати на головний екран»</b> або <b>«Встановити застосунок»</b></li><li>Підтверди</li></ol>Якщо пункту немає — онови сторінку й зачекай кілька секунд.<br><br><b>Xiaomi / Redmi / POCO:</b> якщо Chrome пише «додано», а ярлика немає — дозволь його: <b>Налаштування → Додатки → Chrome → Інші дозволи → «Ярлики на робочому столі» → Дозволити</b>, потім повтори.");
+}
+function showInstallScreen(force){
+  $("gh-panel").classList.remove("show");
+  $("btn-gh-admin").style.display=(!/^https?:$/.test(location.protocol)&&siteTarget())?"inline-block":"none";
+  let skip=false; try{ skip=localStorage.getItem(INST_KEY)==="1"; }catch(e){}
+  if(!force&&(isStandalone()||skip)) return;
+  $("inst-guide").classList.remove("show");
+  $("ch-inst-skip").checked=skip;
+  $("install-screen").classList.add("show");
+}
+$("btn-inst-do").onclick=doInstall;
+$("btn-inst-open").onclick=()=>{
+  try{ if($("ch-inst-skip").checked) localStorage.setItem(INST_KEY,"1"); else localStorage.removeItem(INST_KEY); }catch(e){}
+  $("install-screen").classList.remove("show");
+};
+$("bInstall").onclick=()=>showInstallScreen(true);
+
+/* ============ публікація на GitHub Pages (одна кнопка) ============ */
+const GH_KEY="transportyr_gh";
+const SW_SRC=`const CACHE="transportyr-"+"__VER__";
+self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(["./","./index.html","./manifest.webmanifest","./icon-192.png","./icon-512.png"]).catch(()=>c.addAll(["./"]))).then(()=>self.skipWaiting()));});
+self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
+self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(e.request.method!=="GET"||u.origin!==self.location.origin||/version\\.json$/.test(u.pathname))return;
+e.respondWith(fetch(e.request.url,{cache:"no-cache",credentials:"same-origin"}).then(r=>{if(r&&r.ok){const c=r.clone();caches.open(CACHE).then(x=>x.put(e.request,c));}return r;}).catch(()=>caches.match(e.request,{ignoreSearch:true}).then(m=>m||caches.match("./index.html"))));});`;
+if("serviceWorker" in navigator&&location.protocol==="https:"&&/github\.io$/.test(location.hostname)){
+  window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); });
+}
+function ghLoad(){ try{ return JSON.parse(localStorage.getItem(GH_KEY)||"{}")||{}; }catch(e){ return {}; } }
+function ghSave(o){ try{ localStorage.setItem(GH_KEY,JSON.stringify(o)); }catch(e){} }
+function b64utf8(str){ const b=new TextEncoder().encode(str); let s=""; for(let i=0;i<b.length;i+=0x8000) s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000)); return btoa(s); }
+async function appSource(){
+  if(/^https?:$/.test(location.protocol)){ try{ const r=await fetch(location.href.split("#")[0],{cache:"no-store"}); if(r.ok) return await r.text(); }catch(e){} }
+  return APP_SRC;
+}
+function ghLog(msg,cls){ const d=document.createElement("div"); d.textContent=msg; if(cls) d.className=cls; $("gh-log").appendChild(d); $("gh-log").scrollTop=1e6; }
+async function gh(token,method,path,body){
+  const r=await fetch("https://api.github.com"+path,{method,headers:{"Accept":"application/vnd.github+json","Authorization":"Bearer "+token,"X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
+  let j=null; try{ j=await r.json(); }catch(e){}
+  return {status:r.status,ok:r.ok,json:j};
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function ghPutFile(token,owner,repo,branch,path,text,msg,isB64){
+  const cur=await gh(token,"GET",`/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}`);
+  const body={message:msg,content:isB64?text:b64utf8(text),branch};
+  if(cur.ok&&cur.json&&cur.json.sha) body.sha=cur.json.sha;
+  for(let i=0;i<4;i++){
+    const r=await gh(token,"PUT",`/repos/${owner}/${repo}/contents/${path}`,body);
+    if(r.ok) return true;
+    if(r.status===409||r.status===404){ await sleep(1500); continue; }
+    throw new Error((r.json&&r.json.message)||("HTTP "+r.status));
+  }
+  throw new Error("upload "+path);
+}
+let ghBusy=false, lastBoundSrc="";
+function boundSource(src,url){ /* вписує адресу сайту в копію програми (токен НІКОЛИ не потрапляє у файл) */
+  return src.replace(/const BOUND_SITE=\/\*BOUND\*\/"[^"]*";/,'const BOUND_SITE=/*BOUND*/'+JSON.stringify(url)+';');
+}
+function siteTarget(){ return BOUND_SITE||ghLoad().url||""; }
+function boundFile(){
+  const url=siteTarget(); if(!url) return null;
+  return new File([lastBoundSrc||boundSource(APP_SRC,url)],"Transportyr.html",{type:"text/html"});
+}
+function downloadBound(f){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(f); a.download=f.name;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
+  toast("Збережено: "+f.name);
+}
+function saveBoundFile(share){
+  const f=boundFile(); if(!f){ toast("Спочатку опублікуй сайт"); return; }
+  if(share&&navigator.canShare&&navigator.canShare({files:[f]})) navigator.share({files:[f],title:"Прозорий транспортир"}).catch(err=>{ if(err&&err.name!=="AbortError") downloadBound(f); });
+  else downloadBound(f);
+}
+async function ghPublish(){
+  if(ghBusy) return;
+  const token=$("gh-token").value.trim(), repo=($("gh-repo").value.trim()||"transportyr").replace(/[^A-Za-z0-9._-]/g,"-");
+  if(!token){ toast("Встав токен GitHub"); $("gh-token").focus(); return; }
+  ghBusy=true; $("btn-gh-go").disabled=true; $("gh-log").innerHTML=""; $("gh-done").style.display="none";
+  try{
+    ghLog("Перевіряю токен…");
+    const me=await gh(token,"GET","/user");
+    if(!me.ok) throw new Error(me.status===401?"Токен недійсний або прострочений":((me.json&&me.json.message)||"HTTP "+me.status));
+    const owner=me.json.login; ghLog("✓ "+owner);
+    let rp=await gh(token,"GET",`/repos/${owner}/${repo}`);
+    if(rp.status===404){
+      ghLog("Створюю репозиторій "+repo+"…");
+      rp=await gh(token,"POST","/user/repos",{name:repo,description:"Прозорий транспортир",auto_init:true,private:false,has_issues:false,has_wiki:false});
+      if(!rp.ok) throw new Error((rp.json&&rp.json.message)||"HTTP "+rp.status);
+      await sleep(2000);
+    } else if(!rp.ok) throw new Error((rp.json&&rp.json.message)||"HTTP "+rp.status);
+    else ghLog("Репозиторій уже є — оновлюю");
+    const branch=(rp.json&&rp.json.default_branch)||"main";
+    const url=`https://${owner.toLowerCase()}.github.io/${repo}/`;
+    ghLog("Завантажую програму…");
+    const src=boundSource(await appSource(),url), ver=Date.now().toString(36);
+    lastBoundSrc=src;
+    await ghPutFile(token,owner,repo,branch,"index.html",src,"Update app");
+    await ghPutFile(token,owner,repo,branch,"sw.js",SW_SRC.replace("__VER__",ver),"Update service worker");
+    ghLog("✓ index.html, sw.js");
+    ghLog("Значки й маніфест для Android…");
+    const ic=(S,m)=>window.__drawIcon(S,m).split(",")[1];
+    await ghPutFile(token,owner,repo,branch,"icon-192.png",ic(192,false),"Icon",true);
+    await ghPutFile(token,owner,repo,branch,"icon-512.png",ic(512,false),"Icon",true);
+    await ghPutFile(token,owner,repo,branch,"icon-maskable-512.png",ic(512,true),"Icon",true);
+    await ghPutFile(token,owner,repo,branch,"apple-touch-icon.png",ic(180,false),"Icon",true);
+    await ghPutFile(token,owner,repo,branch,"manifest.webmanifest",JSON.stringify({
+      name:"Прозорий транспортир",short_name:"Транспортир",lang:"uk",id:"./",start_url:"./",scope:"./",
+      display:"standalone",orientation:"any",background_color:"#14151a",theme_color:"#14151a",
+      icons:[{src:"icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"},{src:"icon-maskable-512.png",sizes:"512x512",type:"image/png",purpose:"maskable"}]
+    },null,1),"Manifest");
+    ghLog("✓ manifest, icons");
+    await ghPutFile(token,owner,repo,branch,"version.json",JSON.stringify({ver:APP_VER,published:new Date().toISOString()}),"Version "+APP_VER);
+    ghLog("✓ version.json · v"+APP_VER+" — інші пристрої отримають запит на оновлення");
+    ghLog("Вмикаю GitHub Pages…");
+    let pg=await gh(token,"GET",`/repos/${owner}/${repo}/pages`);
+    if(pg.status===404){
+      for(let i=0;i<5;i++){
+        pg=await gh(token,"POST",`/repos/${owner}/${repo}/pages`,{source:{branch,path:"/"}});
+        if(pg.ok||pg.status===409) break;
+        await sleep(2000);
+      }
+      if(!(pg.ok||pg.status===409)) throw new Error("Pages: "+((pg.json&&pg.json.message)||"HTTP "+pg.status));
+    }
+    ghLog("Чекаю публікації (зазвичай 30–90 с)…");
+    let built=false;
+    for(let i=0;i<60&&!built;i++){
+      await sleep(4000);
+      const b=await gh(token,"GET",`/repos/${owner}/${repo}/pages/builds/latest`);
+      const st=b.ok&&b.json?b.json.status:"";
+      if(st==="built") built=true;
+      else if(st==="errored") throw new Error("GitHub не зміг опублікувати сторінку");
+      else if(i%3===2) ghLog("… "+(st||"очікування"));
+    }
+    const store={owner,repo,url,ver:APP_VER}; if($("gh-remember").checked) store.token=token;
+    ghSave(store);
+    ghLog(built?"✓ Опубліковано!":"Публікація ще триває — посилання запрацює за хвилину-дві","ok");
+    showGhDone(url);
+    $("gh-note").style.display="none";
+    $("btn-gh-go").textContent="🚀 Оновити сайт на GitHub";
+  }catch(e){
+    console.warn("gh",e); ghLog("✖ "+(e&&e.message||e),"err");
+  }finally{ ghBusy=false; $("btn-gh-go").disabled=false; }
+}
+function showGhDone(url){ $("gh-url").textContent=url; $("gh-url").href=url; $("gh-done").style.display="flex"; }
+function normSite(v){
+  v=(v||"").trim(); if(!v) return "";
+  if(!/^https?:\/\//i.test(v)) v="https://"+v;
+  try{ const u=new URL(v); if(u.protocol!=="https:"&&u.protocol!=="http:") return ""; if(!/\.[a-z]{2,}$/i.test(u.hostname)) return ""; if(!u.pathname.endsWith("/")&&!/\.html?$/i.test(u.pathname)) u.pathname+="/"; return u.href; }catch(e){ return ""; }
+}
+function goSite(){
+  const url=normSite($("site-in").value);
+  if(!url){ toast("Встав повне посилання, напр. https://name.github.io/transportyr/"); $("site-in").focus(); return; }
+  const st=ghLoad(); st.url=url; ghSave(st);
+  toast("Відкриваю сайт… там натисни 📲 ще раз");
+  setTimeout(()=>{ location.href=url; },500);
+}
+function showGhPanel(owner){
+  const st=ghLoad(), note=$("gh-note");
+  if(owner&&st.url&&!(st.ver>=APP_VER)){
+    note.style.display="block";
+    note.innerHTML="⚠️ Цей файл — <b>новіша версія (v"+APP_VER+")</b>, ніж на твоєму сайті. Натисни <b>🚀 Оновити сайт</b> — сайт і ярлик отримають нову версію.";
+  } else note.style.display="none";
+  $("btn-gh-go").textContent=st.url?"🚀 Оновити сайт на GitHub":"🚀 Завантажити на GitHub";
+  $("gh-owner").style.display=owner?"flex":"none";
+  $("btn-gh-owner").style.display=owner?"none":"inline-block";
+  $("site-in").value=st.url||"";
+  $("inst-guide").classList.remove("show");
+  $("gh-repo").value=st.repo||"transportyr";
+  if(st.token){ $("gh-token").value=st.token; $("gh-remember").checked=true; }
+  $("gh-log").innerHTML=""; $("gh-done").style.display="none";
+  if(st.url&&owner) showGhDone(st.url);
+  $("gh-panel").classList.add("show");
+}
+$("btn-gh-go").onclick=ghPublish;
+$("btn-site-go").onclick=goSite;
+$("site-in").addEventListener("keydown",e=>{ if(e.key==="Enter") goSite(); });
+$("btn-gh-owner").onclick=()=>{ $("gh-owner").style.display="flex"; $("btn-gh-owner").style.display="none"; };
+$("btn-gh-share").onclick=()=>saveBoundFile(true);
+$("btn-gh-save").onclick=()=>saveBoundFile(false);
+$("btn-gh-admin").onclick=()=>showGhPanel(true);
+$("btn-gh-open").onclick=()=>{ const u=$("gh-url").href; if(u) location.href=u; };
+$("btn-gh-token").onclick=()=>{ window.open("https://github.com/settings/tokens/new?scopes=public_repo&description=Transportyr%20publisher","_blank"); };
+$("gh-remember").onchange=()=>{ if(!$("gh-remember").checked){ const st=ghLoad(); delete st.token; ghSave(st); } };
+
+/* ============ перевірка оновлень з GitHub ============ */
+let updRemote=0, updLastCheck=0, updArrived=(location.search.match(/[?&]v=(\d+)/)||[])[1]|0;
+function siteBase(){
+  if(location.protocol==="https:"&&/github\.io$/.test(location.hostname)) return location.href.split(/[?#]/)[0].replace(/[^\/]*$/,"");
+  const t=siteTarget(); return t?t.replace(/[^\/]*$/,""):"";
+}
+async function checkUpdate(force){
+  const base=siteBase(); if(!base) return;
+  const now=Date.now(); if(!force&&now-updLastCheck<5*60*1000) return; updLastCheck=now;
+  let ver=0;
+  try{ const r=await fetch(base+"version.json?t="+now,{cache:"no-store"}); if(!r.ok) return; const j=await r.json(); ver=+j.ver||0; }catch(e){ return; }
+  if(ver<=APP_VER) return;
+  let later=0; try{ later=+sessionStorage.getItem("upd_later")||0; }catch(e){}
+  if(!force&&later>=ver) return;
+  if(updArrived>=ver&&APP_VER<ver){ toast("GitHub ще поширює оновлення — спробуй за хвилину"); try{ sessionStorage.setItem("upd_later",String(ver)); }catch(e){} return; }
+  updRemote=ver;
+  const onSite=/^https?:$/.test(location.protocol);
+  $("upd-text").innerHTML="<b>🔄 Доступне оновлення</b><br>На GitHub нова версія <b>v"+ver+"</b> (у тебе v"+APP_VER+"). "+(onSite?"Оновити зараз? Налаштування залишаться.":"Вона відкриється з сайту програми.");
+  $("upd-box").classList.add("show");
+}
+async function applyUpdate(){
+  const ver=updRemote; $("btn-upd-go").disabled=true; $("btn-upd-go").textContent="…";
+  if(!/^https?:$/.test(location.protocol)){ location.href=siteBase()+"?v="+ver; return; }
+  try{ if(navigator.serviceWorker){ const regs=await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r=>r.update().catch(()=>{}))); } }catch(e){}
+  try{ if(window.caches){ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); } }catch(e){}
+  location.replace(location.pathname+"?v="+ver+"&t="+Date.now());
+}
+$("btn-upd-go").onclick=applyUpdate;
+$("btn-upd-later").onclick=()=>{ try{ sessionStorage.setItem("upd_later",String(updRemote)); }catch(e){} $("upd-box").classList.remove("show"); };
+(function(){
+  const m=location.search.match(/[?&]v=(\d+)/);
+  if(m){ if(APP_VER>=+m[1]) setTimeout(()=>toast("✓ Оновлено до v"+APP_VER),600);
+    try{ history.replaceState(null,"",location.pathname+location.hash); }catch(e){} }
+})();
+setTimeout(()=>checkUpdate(true),1200);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) checkUpdate(false); });
+
+resize();center();
+showInstallScreen(false);
+})();
+</script></body></html>
